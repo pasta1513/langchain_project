@@ -1,3 +1,5 @@
+import json
+
 from langchain_core.tools import tool
 from typing import Optional
 from datetime import date
@@ -109,7 +111,34 @@ def search_meeting(title: Optional[str] = None,
             attendees_name: 참석자 이름 목록. 여러 명을 넣으면 전원이 참석한 회의만 조회한다.
                 ex) ['김팀장', '이대리']
     '''
+    stmt = select(Meeting.id, Meeting.title, Meeting.meeting_date)
 
+    if title:
+        stmt = stmt.where(Meeting.title.contains(title))
+    if date_from:
+        stmt = stmt.where(Meeting.meeting_date >= date_from)
+    if date_to:
+        stmt = stmt.where(Meeting.meeting_date <= date_to)
+    for name in attendees_name or []:
+        # 검색하는 이름이 참여자로 있는 MeetingAttendee 테이블의 meeting_id를 찾아서 Meeting에서 선택
+        stmt = stmt.where(Meeting.id.in_(
+            select(MeetingAttendee.meeting_id).where(MeetingAttendee.username == name)
+        ))
+
+    stmt = stmt.order_by(Meeting.meeting_date.desc())
+
+    with SessionLocal() as db:
+        rows = db.execute(stmt).all()
+
+        if not rows:
+            return '조건에 맞는 회의록이 없습니다.'
+
+        # json.dumps로 date 처리가 안 돼서 isoformat()으로 따로 처리
+        meetings = [{'id':r.id, 'title':r.title, 'meeting_date':r.meeting_date.isoformat()}
+                    for r in rows]
+
+        # ensure_ascii=False: 한글 출력
+        return json.dumps(meetings, ensure_ascii=False)
 
 @tool(parse_docstring=True)
 def search_todo(assignee_name: str) -> str:
@@ -174,7 +203,7 @@ def delete_todo(todo_id: int) -> str:
             todo_id: 삭제할 할 일의 id.
     '''
 
-# if __name__ == '__main__':
+if __name__ == '__main__':
 #     base = {'title': '주간 회의', 'meeting_date': '2026-12-01',
 #             'attendees': ['김팀장', '이대리'], 'decision': '배포일 12/10 확정', 'raw_text': '...'}
 #     # **를 붙이는 이유: 딕셔너리를 unpacking해서 각각의 키와 값을 함수의 키워드 인자로 전달하기 위해
@@ -190,4 +219,7 @@ def delete_todo(todo_id: int) -> str:
 #     )
 # 
 #     print(get_meeting.invoke({'meeting_id': 2}))
+    print(search_meeting.invoke({}))
+    print(search_meeting.invoke({'attendees_name': ['이대리']}))
+    print(search_meeting.invoke({'title': '주간', 'attendees_name': ['이대리', '박사원']}))
 # )
