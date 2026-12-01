@@ -130,25 +130,44 @@ def search_meeting(title: Optional[str] = None,
     with SessionLocal() as db:
         rows = db.execute(stmt).all()
 
-        if not rows:
-            return '조건에 맞는 회의록이 없습니다.'
+    if not rows:
+        return '조건에 맞는 회의록이 없습니다.'
 
-        # json.dumps로 date 처리가 안 돼서 isoformat()으로 따로 처리
-        meetings = [{'id':r.id, 'title':r.title, 'meeting_date':r.meeting_date.isoformat()}
-                    for r in rows]
+    # json.dumps로 date 처리가 안 돼서 isoformat()으로 따로 처리
+    meetings = [{'id':r.id, 'title':r.title, 'meeting_date':r.meeting_date.isoformat()}
+                for r in rows]
 
-        # ensure_ascii=False: 한글 출력
-        return json.dumps(meetings, ensure_ascii=False)
+    # ensure_ascii=False: 한글 출력
+    return json.dumps(meetings, ensure_ascii=False)
 
 @tool(parse_docstring=True)
 def search_todo(assignee_name: str) -> str:
     '''
         한 사람이 담당한 할 일 목록을 모든 회의에 걸쳐 반환한다.
-        각 할 일의 id, 내용, 마감일과 그 할 일이 나온 회의의 id, 제목, 날짜를 포함한다.
+        각 할 일의 id, 내용, 마감일과 그 할 일이 나온 회의의 제목, 날짜를 포함한다.
 
         Args:
             assignee_name: 담당자 이름. ex) 이대리
     '''
+    stmt = (select(TodoItem.id, TodoItem.task, TodoItem.due_date,
+                  Meeting.title, Meeting.meeting_date)
+            .join(Meeting, TodoItem.meeting_id == Meeting.id)
+            .where(TodoItem.assignee_name == assignee_name)
+            .order_by(TodoItem.due_date.is_(None), TodoItem.due_date.desc())
+            )
+
+    with SessionLocal() as db:
+        rows = db.execute(stmt).all()
+
+    if not rows:
+        return f'{assignee_name}가 담당 중인 할 일이 없습니다.'
+
+    todos = [{'id':r.id, 'task': r.task,
+                 'due_date': r.due_date.isoformat() if r.due_date else None,
+                 'meeting_title':r.title,
+                 'meeting_date':r.meeting_date.isoformat()} for r in rows]
+
+    return json.dumps(todos, ensure_ascii=False)
 
 @tool(parse_docstring=True)
 def update_meeting(meeting_id: int,
@@ -203,7 +222,7 @@ def delete_todo(todo_id: int) -> str:
             todo_id: 삭제할 할 일의 id.
     '''
 
-if __name__ == '__main__':
+# if __name__ == '__main__':
 #     base = {'title': '주간 회의', 'meeting_date': '2026-12-01',
 #             'attendees': ['김팀장', '이대리'], 'decision': '배포일 12/10 확정', 'raw_text': '...'}
 #     # **를 붙이는 이유: 딕셔너리를 unpacking해서 각각의 키와 값을 함수의 키워드 인자로 전달하기 위해
@@ -219,7 +238,10 @@ if __name__ == '__main__':
 #     )
 # 
 #     print(get_meeting.invoke({'meeting_id': 2}))
-    print(search_meeting.invoke({}))
-    print(search_meeting.invoke({'attendees_name': ['이대리']}))
-    print(search_meeting.invoke({'title': '주간', 'attendees_name': ['이대리', '박사원']}))
+# 
+#     print(search_meeting.invoke({}))
+#     print(search_meeting.invoke({'attendees_name': ['이대리']}))
+#     print(search_meeting.invoke({'title': '주간', 'attendees_name': ['이대리', '박사원']}))
+
+#     print(search_todo.invoke({'assignee_name': '이대리'}))
 # )
