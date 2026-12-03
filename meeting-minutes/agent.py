@@ -7,9 +7,10 @@ from langchain.agents.middleware import HumanInTheLoopMiddleware, dynamic_prompt
 
 from llm_config import get_llm
 from tools import create_meeting, get_meeting, search_meeting, search_todo, \
-                    update_meeting, describe_update_meeting
+                    update_meeting, describe_update_meeting, \
+                    delete_meeting
 
-TOOLS = [create_meeting, get_meeting, search_meeting, search_todo, update_meeting]
+TOOLS = [create_meeting, get_meeting, search_meeting, search_todo, update_meeting, delete_meeting]
 
 # 문자열로 고정하지 않고 모델을 호출할 때마다 프롬프트를 새로 만듦
 @dynamic_prompt

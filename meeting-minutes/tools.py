@@ -4,7 +4,7 @@ from langchain_core.tools import tool
 from typing import Optional
 from datetime import date
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy import select
+from sqlalchemy import select, func
 
 from schemas.meeting_schema import MeetingCreate, TodoCreate, MeetingRead, TodoRead
 from connection import SessionLocal
@@ -270,11 +270,20 @@ def update_todo(todo_id: int,
 def delete_meeting(meeting_id: int) -> str:
     '''
         회의록 하나를 삭제한다. 해당 회의의 참석자와 할 일도 모두 함께 삭제된다.
-        되돌릴 수 없으므로 삭제할 회의의 제목과 날짜를 먼저 확인한다.
+        되돌릴 수 없으므로 삭제할 회의록의 제목과 날짜를 먼저 확인한다.
 
         Args:
-            meeting_id: 삭제할 회의의 id.
+            meeting_id: 삭제할 회의록의 id.
     '''
+    with SessionLocal() as db:
+        meeting = db.get(Meeting, meeting_id)
+        if meeting is None:
+            return f'id={meeting_id}인 회의록이 없습니다. search_meeting으로 찾아보세요.'
+
+        db.delete(meeting)
+        db.commit()
+
+    return f'id={meeting_id}인 회의록이 삭제되었습니다.'
 
 @tool(parse_docstring=True)
 def delete_todo(todo_id: int) -> str:
