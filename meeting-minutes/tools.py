@@ -149,12 +149,13 @@ def search_todo(assignee_name: str) -> str:
         Args:
             assignee_name: 담당자 이름. ex) 이대리
     '''
-    stmt = (select(TodoItem.id, TodoItem.task, TodoItem.due_date,
-                  Meeting.title, Meeting.meeting_date)
-            .join(Meeting, TodoItem.meeting_id == Meeting.id)
-            .where(TodoItem.assignee_name == assignee_name)
-            .order_by(TodoItem.due_date.is_(None), TodoItem.due_date.desc())
-            )
+    stmt = (
+        select(TodoItem.id, TodoItem.task, TodoItem.due_date,
+                Meeting.title, Meeting.meeting_date)
+        .join(Meeting, TodoItem.meeting_id == Meeting.id)
+        .where(TodoItem.assignee_name == assignee_name)
+        .order_by(TodoItem.due_date.is_(None), TodoItem.due_date.desc())
+    )
 
     with SessionLocal() as db:
         rows = db.execute(stmt).all()
@@ -162,10 +163,13 @@ def search_todo(assignee_name: str) -> str:
     if not rows:
         return f'{assignee_name}가 담당 중인 할 일이 없습니다.'
 
-    todos = [{'id':r.id, 'task': r.task,
-                 'due_date': r.due_date.isoformat() if r.due_date else None,
-                 'meeting_title':r.title,
-                 'meeting_date':r.meeting_date.isoformat()} for r in rows]
+    todos = [{
+            'id':r.id,
+            'task': r.task,
+            'due_date': r.due_date.isoformat() if r.due_date else None,
+            'meeting_title':r.title,
+            'meeting_date':r.meeting_date.isoformat()
+        } for r in rows]
 
     return json.dumps(todos, ensure_ascii=False)
 
@@ -186,6 +190,65 @@ def update_meeting(meeting_id: int,
             meeting_date: 새 회의 날짜. YYYY-MM-DD 형식.
             next_meeting: 새 다음 회의 날짜. YYYY-MM-DD 형식.
     '''
+    updates = {
+        'title': title,
+        'decision': decision,
+        'meeting_date': meeting_date,
+        'next_meeting': next_meeting
+    }
+    # 받은 값 중에 값이 있는 것만 골라서 dict
+    updates = {k: v for k, v in updates.items() if v is not None}
+    if not updates:
+        return '수정할 사항이 없습니다. 바꿀 값을 하나 이상 넣어주세요.'
+
+    with SessionLocal() as db:
+        meeting = db.get(Meeting, meeting_id)
+        if meeting is None:
+            return f'id={meeting_id}인 회의가 없습니다. search_meeting으로 찾아보세요.'
+
+        changes = []
+        unchanged = []  # 입력값은 있는데 이전 값과 동일
+        for k, v in updates.items():
+            origin_value = getattr(meeting, k)
+            if v == origin_value:
+                unchanged.append(k)
+                continue
+            setattr(meeting, k, v)
+            changes.append(f'{k}: {origin_value} → {v}')
+
+        if not changes:
+            return (f'id={meeting_id} 회의에서 변경된 내용이 없습니다.'
+                        f' (기존 값과 모두 동일: {', '.join(unchanged)})')
+        db.commit()
+
+    result = f'id={meeting_id} 회의가 수정되었습니다.\n' + ', '.join(changes)
+    if unchanged:
+        result += '\n기존 값과 동일하여 수정되지 않았습니다: ' + ', '.join(unchanged)
+    return result
+
+def describe_update_meeting(tool_call, state, runtime) -> str:
+    args = tool_call['args']
+    with SessionLocal() as db:
+        meeting = db.get(Meeting, args['meeting_id'])
+        if meeting is None:
+            return f'회의록 수정 불가: id={args['meeting_id']} 존재하지 않습니다.'
+
+        changes, unchanged = [], []
+        for k in ('title', 'decision', 'meeting_date', 'next_meeting'):
+            old = getattr(meeting, k)
+            new = args.get(k)
+            if new is None:
+                continue
+            if str(old) == str(new):
+                unchanged.append(k)
+            else:
+                changes.append(f'{k}: {old} → {new}')
+    lines = [f'회의록 수정: [{meeting.id}] {meeting.title}({meeting.meeting_date})', *changes]
+    if not changes:
+        return f'id={meeting.id} 회의록에 대해 수정할 내용이 없습니다. (기존값과 동일 혹은 입력값 없음)'
+    if unchanged:
+        lines.append(f'기존 값과 동일하여 수정되지 않았습니다: {', '.join(unchanged)}')
+    return '\n'.join(lines)
 
 @tool(parse_docstring=True)
 def update_todo(todo_id: int,
