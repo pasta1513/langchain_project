@@ -25,9 +25,9 @@ def main():
             decisions = []
             for req in interrupt.value['action_requests']:
                 print(f'\n[승인 필요] {req['description']}')
-                answer = input('승인(y) / 거절(n) > ').lower()
                 while True:
-                    if answer in ('y', 'n'):
+                    answer = input('승인(y) / 거절(n) > ').lower()
+                    if answer in ('y', 'n'):    # y, n 이외의 입력값이 들어오면 다시 받기
                         break   # while만 빠져나올 수 있게 while로 따로 묶어주기!
                 if answer == 'y':
                     decisions.append({'type':'approve'})

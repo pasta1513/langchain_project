@@ -285,6 +285,19 @@ def delete_meeting(meeting_id: int) -> str:
 
     return f'id={meeting_id}인 회의록이 삭제되었습니다.'
 
+def describe_delete_meeting(tool_call, state, runtime) -> str:
+    args = tool_call['args']
+    with SessionLocal() as db:
+        meeting = db.get(Meeting, args['meeting_id'])
+        if meeting is None:
+            return f'회의록 삭제 불가: id={args['meeting_id']} 존재하지 않습니다.'
+
+        attendees = db.scalar(select(func.count()).where(MeetingAttendee.meeting_id == meeting.id))
+        todos = db.scalar(select(func.count()).where(TodoItem.meeting_id == meeting.id))
+        return (f'회의록 삭제: [{meeting.id}] {meeting.title}({meeting.meeting_date})'
+                + f'\n참석자: {attendees} 명, 할 일 수: {todos} 건'
+                + f'\n되돌릴 수 없습니다. 해당 회의록을 삭제하시겠습니까?')
+
 @tool(parse_docstring=True)
 def delete_todo(todo_id: int) -> str:
     '''

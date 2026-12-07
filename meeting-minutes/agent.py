@@ -8,7 +8,7 @@ from langchain.agents.middleware import HumanInTheLoopMiddleware, dynamic_prompt
 from llm_config import get_llm
 from tools import create_meeting, get_meeting, search_meeting, search_todo, \
                     update_meeting, describe_update_meeting, \
-                    delete_meeting
+                    delete_meeting, describe_delete_meeting
 
 TOOLS = [create_meeting, get_meeting, search_meeting, search_todo, update_meeting, delete_meeting]
 
@@ -33,6 +33,8 @@ def build_agent(checkpointer=None):
             HumanInTheLoopMiddleware(interrupt_on={
                 'update_meeting': {'allowed_decisions':['approve', 'edit', 'reject'],
                                    'description':describe_update_meeting},
+                'delete_meeting': {'allowed_decisions':['approve', 'reject'],
+                                   'description':describe_delete_meeting},
             })
         ],
         checkpointer=checkpointer
