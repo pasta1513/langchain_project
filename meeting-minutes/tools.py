@@ -265,6 +265,66 @@ def update_todo(todo_id: int,
             assignee_name: 새 담당자 이름. 반드시 해당 회의의 참석자 중 한 명이어야 한다.
             due_date: 새 마감일. YYYY-MM-DD 형식.
     '''
+    updates = {
+        'task': task,
+        'assignee_name': assignee_name,
+        'due_date': due_date
+    }
+    updates = {k: v for k, v in updates.items() if v is not None}
+    if not updates:
+        return '수정할 사항이 없습니다. 바꿀 값을 하나 이상 입력해주세요.'
+
+    with SessionLocal() as db:
+        todo = db.get(TodoItem, todo_id)
+        if todo is None:
+            return f'id={todo_id}인 할 일이 없습니다. search_todo로 찾아보세요.'
+
+        changes, unchanged = [], []
+        for k, v in updates.items():
+            origin_value = getattr(todo, k)
+            if v == origin_value:
+                unchanged.append(k)
+                continue
+            setattr(todo, k, v)
+            changes.append((f'{k}: {origin_value} → {v}'))
+
+        if not changes:
+            return (f'id={todo_id} 할 일에서 변경된 내용이 없습니다.'
+                    + f' (기존 값과 모두 동일: {', '.join(unchanged)})')
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            return f'{assignee_name} 은(는) 해당 회의의 참석자가 아닙니다. get_meeting으로 확인하세요.'
+
+    result = f'id={todo_id} 할 일이 수정되었습니다.\n' + ', '.join(changes)
+    if unchanged:
+        result += '\n기존 값과 동일하여 수정되지 않았습니다: ' + ', '.join(unchanged)
+    return result
+
+def describe_update_todo(tool_call, state, runtime) -> str:
+    args = tool_call['args']
+    with SessionLocal() as db:
+        todo = db.get(TodoItem, args['todo_id'])
+        if todo is None:
+            return f'할 일 수정 불가: id={args['todo_id']} 존재하지 않습니다.'
+
+        changes, unchanged = [], []
+        for k in ('task', 'assignee_name', 'due_date'):
+            old = getattr(todo, k)
+            new = args.get(k)
+            if new is None:
+                continue
+            if str(old) == str(new):
+                unchanged.append(k)
+            else:
+                changes.append(f'{k}: {old} → {new}')
+    lines = [f'할 일 수정: [{todo.id}] {todo.task} ({todo.assignee_name})', *changes]
+    if not changes:
+        return f'id={todo.id} 할 일에 대해 수정할 내용이 없습니다. (기존값과 동일 혹은 입력값 없음)'
+    if unchanged:
+        lines.append(f'기존 값과 동일하여 수정되지 않았습니다: {', '.join(unchanged)}')
+    return '\n'.join(lines)
 
 @tool(parse_docstring=True)
 def delete_meeting(meeting_id: int) -> str:
@@ -306,6 +366,25 @@ def delete_todo(todo_id: int) -> str:
         Args:
             todo_id: 삭제할 할 일의 id.
     '''
+    with SessionLocal() as db:
+        todo = db.get(TodoItem, todo_id)
+        if todo is None:
+            return f'id={todo_id}인 할 일이 없습니다. search_todo로 찾아보세요.'
+
+        db.delete(todo)
+        db.commit()
+
+    return f'id={todo_id}인 할 일이 삭제되었습니다.'
+
+def describe_delete_todo(tool_call, state, runtime) -> str:
+    args = tool_call['args']
+    with SessionLocal() as db:
+        todo = db.get(TodoItem, args['todo_id'])
+        if todo is None:
+            return f'할 일 삭제 불가: id={args['todo_id']} 존재하지 않습니다.'
+
+        return (f'할 일 삭제: [{todo.id}] {todo.task}({todo.assignee_name}/{todo.due_date})'
+                + f'\n되돌릴 수 없습니다. 해당 할 일을 삭제하시겠습니까?')
 
 # if __name__ == '__main__':
 #     base = {'title': '주간 회의', 'meeting_date': '2026-12-01',

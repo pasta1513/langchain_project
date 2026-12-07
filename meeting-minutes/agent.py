@@ -7,10 +7,11 @@ from langchain.agents.middleware import HumanInTheLoopMiddleware, dynamic_prompt
 
 from llm_config import get_llm
 from tools import create_meeting, get_meeting, search_meeting, search_todo, \
-                    update_meeting, describe_update_meeting, \
-                    delete_meeting, describe_delete_meeting
+                    update_meeting, describe_update_meeting, update_todo, describe_update_todo, \
+                    delete_meeting, describe_delete_meeting, delete_todo, describe_delete_todo
 
-TOOLS = [create_meeting, get_meeting, search_meeting, search_todo, update_meeting, delete_meeting]
+TOOLS = [create_meeting, get_meeting, search_meeting, search_todo,
+         update_meeting, update_todo, delete_meeting, delete_todo]
 
 # 문자열로 고정하지 않고 모델을 호출할 때마다 프롬프트를 새로 만듦
 @dynamic_prompt
@@ -35,6 +36,10 @@ def build_agent(checkpointer=None):
                                    'description':describe_update_meeting},
                 'delete_meeting': {'allowed_decisions':['approve', 'reject'],
                                    'description':describe_delete_meeting},
+                'update_todo': {'allowed_decisions':['approve', 'edit', 'reject'],
+                                'description':describe_update_todo},
+                'delete_todo': {'allowed_decisions':['approve', 'reject'],
+                                'description':describe_delete_todo}
             })
         ],
         checkpointer=checkpointer
